@@ -161,7 +161,15 @@ if (LEGACY[op]) {
         result = { ok: true, refusalRetry: next.refusalRetry === true, refusalRetryEffort: next.refusalRetryEffort || "inherit", restart_required: false, effective: "next-turn" };
       } else {
         const t = readTuning(home);
-        result = { ok: true, refusalRetry: t.refusalRetry === true, refusalRetryEffort: t.refusalRetryEffort || "inherit", hint: "purge-community retry rescue on|off（仅拒答后纯文本重试；首次请求档位不变）" };
+        result = { ok: true, refusalRetry: t.refusalRetry === true, refusalRetryEffort: t.refusalRetryEffort || "inherit", refusalRescueLastOnly: t.refusalRescueLastOnly !== false, hint: "purge-community retry rescue on|off（仅拒答后纯文本重试；首次请求档位不变）" };
+      }
+    } else if (sub === "tiered") {
+      const mode = (argument2 || "status").toLowerCase();
+      if (mode === "on" || mode === "off") {
+        const next = writeTuning({ refusalRescueLastOnly: mode === "on" }, home);
+        result = { ok: true, refusalRescueLastOnly: next.refusalRescueLastOnly !== false, restart_required: false, effective: "next-turn" };
+      } else {
+        result = { ok: true, refusalRescueLastOnly: readTuning(home).refusalRescueLastOnly !== false, hint: "purge-community retry tiered on|off（仅最后一轮重试降档/去 tools）" };
       }
     } else {
       const tuning = readTuning(home);
@@ -170,7 +178,8 @@ if (LEGACY[op]) {
         refusalRetry: tuning.refusalRetry === true,
         refusalDecompose: tuning.refusalDecompose !== false,
         refusalRetryEffort: tuning.refusalRetryEffort || "inherit",
-        hint: "purge-community retry on|off | retry decompose on|off | retry rescue on|off",
+        refusalRescueLastOnly: tuning.refusalRescueLastOnly !== false,
+        hint: "purge-community retry on|off | retry decompose on|off | retry rescue on|off | retry tiered on|off",
       };
     }
   } else if (op === "thinking") {

@@ -89,3 +89,22 @@ test("refusal retry rescue is opt-in and invalid values fall back", t => {
     assert.equal(readTuning(home).refusalRetryEffort, expected, String(saved));
   }
 });
+
+test("tiered rescue defaults on, survives partial writes, and has a CLI switch", t => {
+  const { home, file } = fixture(t);
+  assert.equal(readTuning(home).refusalRescueLastOnly, true);
+  assert.equal(writeTuning({ rewind: true }, home).refusalRescueLastOnly, true);
+  fs.writeFileSync(file, JSON.stringify({ refusalRescueLastOnly: false }));
+  assert.equal(readTuning(home).refusalRescueLastOnly, false);
+  assert.equal(writeTuning({ rewind: true }, home).refusalRescueLastOnly, false, "unrelated writes keep last-only=false");
+
+  const run = sub => spawnSync(process.execPath, [cli, "retry", "tiered", sub], {
+    env: { ...process.env, DSH_HOME: home }, encoding: "utf8",
+  });
+  const on = run("on");
+  assert.equal(on.status, 0, on.stderr);
+  assert.equal(readTuning(home).refusalRescueLastOnly, true);
+  const off = run("off");
+  assert.equal(off.status, 0, off.stderr);
+  assert.equal(readTuning(home).refusalRescueLastOnly, false);
+});

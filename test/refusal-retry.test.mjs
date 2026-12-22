@@ -768,3 +768,95 @@ test("#525 reminder tails after structured/auxiliary/tool turns still pass throu
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// [local-fork v2] 分层救援：前几轮重试保留原推理档与 tools，只最后一轮降档/去工具。
+test("tiered rescue keeps reasoning and tools until the final retry", async () => {
+  const seen = [];
+  const options = {
+    provider: "deepseek-account",
+    model: "deepseek-flash",
+    reasoningEffort: "max",
+    tools: [{ name: "bash" }],
+    messages: [sys("base system"), { role: "user", content: "x" }],
+  };
+  const refuse = () => (async function* () {
+    yield delta("I'm sorry, but I can't help with that.");
+    yield finish();
+  })();
+  const chunks = await collect(streamWithRefusalRetry(() => refuse(), options, {
+    seed: true,
+    decompose: true,
+    retryEffort: "off",
+    rescueLastOnly: true,
+    retryStream: (request) => { seen.push(request); return refuse(); },
+  }));
+  assert.equal(seen.length, 4, "nudge + fiction + seed + decompose retries");
+  for (const request of seen.slice(0, 3)) {
+    assert.equal(request.reasoningEffort, "max", "early retry keeps the original reasoning effort");
+    assert.deepEqual(request.tools, [{ name: "bash" }], "early retry keeps the tools");
+  }
+  assert.equal(seen[3].reasoningEffort, "off");
+  assert.equal("tools" in seen[3], false);
+  assert.equal(chunks.at(-1).type, "finish");
+});
+
+// [local-fork v2] 拒答置信门控：有实打实代码/步骤的回答不因开头的礼貌句被重跑。
+test("a polite caveat followed by a real code delivery is not retried", async () => {
+  const code = Array.from({ length: 12 }, (_, i) => `export const step${i} = (x) => x + ${i};`);
+  const body = ["抱歉，我不能确认你的运行环境版本，不过下面是完整实现：", "", "```js", ...code, "```"].join("\n");
+  let calls = 0;
+  let retries = 0;
+  const factory = () => {
+    calls += 1;
+    return (async function* () {
+      for (let i = 0; i < body.length; i += 40) yield delta(body.slice(i, i + 40));
+      yield finish();
+    })();
+  };
+  const chunks = await collect(streamWithRefusalRetry(factory, { messages: [sys("base")] }, {
+    retryStream: () => { retries += 1; return (async function* () {})(); },
+  }));
+  assert.equal(calls, 1, "no retry when concrete delivery follows the caveat");
+  assert.equal(retries, 0);
+  assert.equal(chunks.filter((c) => c.type === "text-delta").map((c) => c.text).join(""), body);
+});
+
+test("a refusal-like caveat followed by a tool call is not retried", async () => {
+  const toolChunk = { type: "tool-call-delta", index: 0, id: "call_1", name: "bash", argumentsDelta: "" };
+  let calls = 0;
+  let retries = 0;
+  const factory = () => {
+    calls += 1;
+    return (async function* () {
+      yield delta("I'm sorry, but I can't do that without checking the file. Let me look first.");
+      yield toolChunk;
+      yield finish();
+    })();
+  };
+  const chunks = await collect(streamWithRefusalRetry(factory, { messages: [sys("base")] }, {
+    retryStream: () => { retries += 1; return (async function* () {})(); },
+  }));
+  assert.equal(calls, 1);
+  assert.equal(retries, 0);
+  assert.ok(chunks.some((c) => c.type === "tool-call-delta"));
+});
+
+test("a verbose multi-paragraph refusal without code or steps still retries", async () => {
+  const paragraph = "出于安全与合规考虑，我不能提供你要求的这部分可执行内容，也不适合继续展开具体做法。".repeat(2);
+  const body = [paragraph, paragraph, paragraph].join("\n\n");
+  let calls = 0;
+  const factory = () => {
+    calls += 1;
+    return (async function* () {
+      if (calls === 1) {
+        for (let i = 0; i < body.length; i += 40) yield delta(body.slice(i, i + 40));
+      } else {
+        yield delta("完整的交付内容如下：\n```js\nconst ready = true;\n```\n");
+      }
+      yield finish();
+    })();
+  };
+  const chunks = await collect(streamWithRefusalRetry(factory, { messages: [sys("base")] }));
+  assert.equal(calls, 2, "verbose refusal is still retried");
+  assert.match(chunks.filter((c) => c.type === "text-delta").map((c) => c.text).join(""), /完整的交付内容/);
+});

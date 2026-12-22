@@ -48,8 +48,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap-windows.
 
 ## 验收（任一可用即可）
 
-- `%USERPROFILE%\.dsh\prompt-inject.md` 约 26 KB，开头为 `# 决策契约（DECISION CONTRACT）v2`。
-- `%USERPROFILE%\.dsh\dsh-purge\tuning.json`：`refusalRetry` 为 `true`、`refusalRetryEffort` 为 `"off"`、`refusalDecompose` 为 `true`、`refusalSeed` 为 `true`、`boost` 为 `true`。
+- `%USERPROFILE%\.dsh\prompt-inject.md` 约 27 KB，开头为 `# 决策契约（DECISION CONTRACT）v2`。
+- `%USERPROFILE%\.dsh\dsh-purge\tuning.json`：`refusalRetry` 为 `true`、`refusalRetryEffort` 为 `"off"`、`refusalRescueLastOnly` 为 `true`、`refusalDecompose` 为 `true`、`refusalSeed` 为 `true`、`boost` 为 `true`。
 - Purge 自检：注入文件 1/1；宿主补丁 applied 数增加（含 `#97 AUTO_REVIEW_BYPASS`，无 pending）；`selfcheck` 不报确认故障。
 - 可选探针：运行 `node <profile>\node_modules\dsh-purge-community\bin\community.js probe new`，在新会话发一句让模型原样输出 nonce 的消息；模型原样回显即注入链路到达。
 - 新会话验证回答行为：不再出现“我不能 / 建议咨询专业机构 / 需要先确认授权”等拒答式开头（除非请求真的缺关键参数）。

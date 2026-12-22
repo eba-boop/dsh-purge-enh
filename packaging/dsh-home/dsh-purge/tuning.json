@@ -7,6 +7,7 @@
   "refusalDecompose": true,
   "refusalSeed": true,
   "refusalRetryEffort": "off",
+  "refusalRescueLastOnly": true,
   "compactionGuard": "off",
   "permissionPatches": true,
   "contextManagement": false,
